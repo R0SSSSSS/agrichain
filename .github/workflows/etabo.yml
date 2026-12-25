@@ -58,3 +58,35 @@ jobs:
           name: E-TABO-Complete
           path: dist/backup/
           if-no-files-found: error
+
+  save-downloads:
+    if: github.ref == 'refs/heads/etabo-vercel-android' && github.repository == 'R0SSSSSS/agrichain'
+    needs: build
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v6
+        with:
+          name: E-TABO-Complete
+          path: staging
+      - name: Keep tested copies on the build branch only
+        run: |
+          set -eu
+          mkdir -p downloads
+          cd staging
+          unzip -p E-TABO-Android.zip E-TABO.apk > E-TABO.apk
+          sha256sum --check SHA256SUMS.txt
+          zip -q ../downloads/E-TABO-Complete.zip E-TABO-Android.zip E-TABO-Vercel.zip README.md SHA256SUMS.txt
+          unzip -t ../downloads/E-TABO-Complete.zip
+          cp E-TABO-Android.zip E-TABO-Vercel.zip E-TABO.apk SHA256SUMS.txt ../downloads/
+          cd ..
+          sha256sum downloads/E-TABO-Complete.zip | sed 's@downloads/@@' >> downloads/SHA256SUMS.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f downloads/E-TABO-Complete.zip downloads/E-TABO-Vercel.zip downloads/E-TABO-Android.zip downloads/E-TABO.apk downloads/SHA256SUMS.txt
+          git commit -m 'Save verified web, Android and backup downloads [skip ci]'
+          git push origin HEAD:refs/heads/etabo-vercel-android

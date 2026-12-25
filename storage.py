@@ -31,7 +31,7 @@ def image_bytes(file):
 def upload(file, folder=''):
     configured = options()
     if not configured:
-        abort(503, description="Image storage is unavailable. Try again without a photo.")
+        abort(503, description="Image storage is unavailable. Contact the market administrator.")
     url, headers = configured
     name = (folder + '/' if folder else '') + uuid4().hex + '.jpg'
     headers['Content-Type'] = 'image/jpeg'

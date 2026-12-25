@@ -276,7 +276,7 @@ def validate_image_upload(file, required=False):
     if file_size and file_size > MAX_IMAGE_BYTES:
         return "Image must be 3 MB or smaller."
     if not storage.options():
-        return "Photo storage is not set up. You can continue without a photo."
+        return "Photo storage is not set up. Contact the market administrator."
     try:
         file.etabo_jpeg = storage.image_bytes(file)
     except (OSError, ValueError, Image.DecompressionBombError):

@@ -15,13 +15,13 @@ The web package is a Flask application. The Android client opens that same deplo
 | SUPABASE_DATABASE_URL | Existing PostgreSQL connection string from Supabase Connect. Use the transaction pooler URI, normally port 6543. Percent-encode special characters in the password. DATABASE_URL is also accepted. |
 | ADMIN_USERNAME | Existing administrator username. Defaults to admin. |
 | ADMIN_MASTER_KEY | A unique, long random password for administrator login. Leave blank to disable admin login. |
-| SUPABASE_URL | Project HTTPS URL for optional photos. |
-| SUPABASE_SERVICE_ROLE_KEY | Server-only legacy service_role key for the optional private storage bucket. Keep out of the browser, the APK and Git. |
+| SUPABASE_URL | Project HTTPS URL for photo storage. |
+| SUPABASE_SERVICE_ROLE_KEY | Server-only legacy service_role key for the private storage bucket. Keep out of the browser, the APK and Git. |
 | SUPABASE_STORAGE_BUCKET | Name of your private bucket, defaults to etabo-images. |
 
 Use an existing database matching models.py. No SQL migration, table creation or automatic data import runs during deployment. A blank database needs a separate schema setup. The app writes data during normal use, including initial administrator sign-in, listing creation, orders and approvals. Test on a separate database before connecting production.
 
-Images are optional. For photos, configure a private Supabase Storage bucket and the three storage settings. The server validates and converts new uploads to JPEG. Upload limit is 3 MB per image. Copy existing product image files into the root of that bucket under their stored names, and existing delivery photos into delivery_proofs/ under their stored names. The package excludes user uploads and database contents. Only authorized order participants and administrators can view proof images.
+Product photos are optional. A delivery photo is required to mark an order Delivered and issue a receipt. Before processing orders, configure a private Supabase Storage bucket and the three storage settings. The server validates and converts new uploads to JPEG. Upload limit is 3 MB per image. Copy existing product image files into the root of that bucket under their stored names, and existing delivery photos into delivery_proofs/ under their stored names. The package excludes user uploads and database contents. Only authorized order participants and administrators can view proof images.
 
 ## 2. Install
 
