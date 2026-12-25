@@ -9,7 +9,8 @@ import android.os.*;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
-import java.net.*;
+import java.net.URL;
+import java.net.HttpURLConnection;
 import java.util.Locale;
 import java.io.*;
 
