@@ -35,10 +35,12 @@ with sync_playwright() as playwright:
     page.wait_for_function("!!navigator.serviceWorker.controller")
     assert page.evaluate("navigator.serviceWorker.ready.then(r=>!!r.active)")
     assert page.evaluate("caches.keys().then(k=>k.includes('etabo-shell-v1'))")
-    context.set_offline(True)
+    # Chrome's worker can still reach localhost in simulated offline mode.
+    # Stop the HTTP listener to exercise a real network failure.
+    server.shutdown()
+    server.server_close()
     page.goto(base+'/orders')
     assert 'offline' in page.locator('h1').inner_text().lower()
     assert not errors, errors
     print('Chrome verified responsive layout, role selection, installation assets and offline navigation.')
     browser.close()
-server.shutdown()
