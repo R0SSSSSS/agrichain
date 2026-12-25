@@ -292,6 +292,7 @@ def parse_positive_float(value, default=0):
         return default
     return number if 0 < number < float('inf') else default
 
+@app.template_filter('qty')
 def format_quantity(value):
     try:
         number = float(value or 0)
@@ -1431,12 +1432,16 @@ def add_product():
             flash(image_error, "error")
             return redirect('/add_product')
 
-        filename = save_image_file(file) if file and file.filename != '' else None
 
         quantity = parse_positive_float(request.form.get('quantity'))
         price = parse_positive_float(request.form.get('price'))
         name = request.form.get('name', '').strip()
         description = request.form.get('description', '').strip()
+        if request.form.get('is_organic') == '1':
+            if not description.lower().startswith('organic · '):
+                description = 'Organic · ' + description
+        else:
+            description = description.removeprefix('Organic · ')
 
         if not name:
             flash("Product name is required.", "error")
@@ -1446,6 +1451,7 @@ def add_product():
             flash("Quantity and price must be greater than zero.", "error")
             return redirect('/add_product')
             
+        filename = save_image_file(file) if file and file.filename else None
         product = Product(
             farmer_id=current_user.id,
             name=name,
@@ -1496,6 +1502,11 @@ def edit_product(product_id):
         price = parse_positive_float(request.form.get('price'))
         name = request.form.get('name', '').strip()
         description = request.form.get('description', '').strip()
+        if request.form.get('is_organic') == '1':
+            if not description.lower().startswith('organic · '):
+                description = 'Organic · ' + description
+        else:
+            description = description.removeprefix('Organic · ')
 
         if not name:
             flash("Product name is required.", "error")

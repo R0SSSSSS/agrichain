@@ -65,7 +65,7 @@
             <input type="checkbox" id="is_organic" name="is_organic" value="1" style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer" {{ 'checked' if product and product.description and 'organic' in product.description.lower() else '' }}>
             <span>
               <span class="font-bold text-sm">🌿 Organic Product</span>
-              <span class="text-muted text-xs" style="display:block">Check if this product is organically grown — improves AI price accuracy</span>
+              <span class="text-muted text-xs" style="display:block">Mark this product as organically grown. This appears in the listing.</span>
             </span>
           </label>
         </div>

@@ -24,6 +24,10 @@ jobs:
         run: |
           node --check public/static/install.js
           node --check public/sw.js
+      - name: Verify phone and desktop layouts and offline navigation
+        run: |
+          python -m pip install playwright==1.56.0
+          PYTHONPATH=. python tests/mobile.py
       - name: Install Android build tools
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
