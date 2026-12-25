@@ -6,7 +6,46 @@ on:
 permissions:
   contents: read
 jobs:
+  web-size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Measure uncompressed Flask source and isolated Linux dependencies
+        run: |
+          set -eu
+          target="$RUNNER_TEMP/web-check"
+          mkdir -p "$target"
+          cp -r *.py templates public .python-version requirements.txt vercel.json "$target/"
+          cd "$target"
+          python -m pip install --disable-pip-version-check --target vendor -r requirements.txt
+          PYTHONPATH=vendor ETABO_LOCAL_TEST=1 python -S - <<'PY'
+          from pathlib import Path
+          from app import app
+          with app.test_client() as client:
+              assert client.get("/etabo-health").data == b"E-TABO/1"
+              assert client.get("/").status_code == 200
+              assert client.get("/manifest.webmanifest").status_code == 200
+          files = [p for p in Path('.').rglob('*') if p.is_file()]
+          size = sum(p.stat().st_size for p in files)
+          deps = sum(p.stat().st_size for p in files if p.parts[0] == 'vendor')
+          print(f"Dependencies {deps/1e6:.2f} MB. Total uncompressed source and packages {size/1e6:.2f} MB.")
+          if size > 400_000_000:
+              raise SystemExit("Over 400 MB. Reduce packages to leave space for Vercel runtime files.")
+          PY
+          du -sh vendor/* | sort -hr | head -12
+      - name: Test all roles using isolated SQLite
+        run: |
+          PYTHONPATH="$RUNNER_TEMP/web-check/vendor" python -S -m unittest discover -s tests -v
+
   build:
+    if: "!contains(github.event.head_commit.message, '[web-check]')"
+    needs: web-size
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
