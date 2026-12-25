@@ -1,0 +1,30 @@
+name: E-TABO builds
+on:
+  push:
+    branches: [etabo-vercel-android]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Android build tools
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Compile, sign and check the APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python android/build.py
+      - name: Android test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: E-TABO-Android
+          path: dist/android/
+          if-no-files-found: error

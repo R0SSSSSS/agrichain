@@ -1,0 +1,7 @@
+E-TABO for Android 8 or newer
+
+Extract the ZIP on your phone and open E-TABO.apk. If Android asks, allow this installer to install the test app, then turn that permission off again. Only install a build from your own trusted repository.
+
+The first screen asks for the full HTTPS address of your deployed E-TABO site. Enter the site root, such as https://your-project.vercel.app. Confirm that it belongs to your team before signing in. The app remembers the address. Tap the address in the top bar to change it. Changing servers clears the app's browser session. An internet connection is required.
+
+This is a test APK signed with a new temporary certificate for each build. Uninstall a previous test build before installing another. This removes its local session. Use a permanent private signing key for distribution. No database password or admin key belongs on the phone.
