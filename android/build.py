@@ -17,7 +17,7 @@ with TemporaryDirectory() as temp:
         subprocess.run([str(a) for a in args], cwd=temp, check=True)
     run(tools/'aapt2','compile','--dir',src/'res','-o','res.zip')
     run(tools/'aapt2','link','-I',jar,'--manifest',src/'AndroidManifest.xml','-o','app.zip','res.zip')
-    run('javac','-encoding','UTF-8','-source','8','-target','8','-bootclasspath',jar,'-d',temp,src/'MarketActivity.java')
+    run('javac','-encoding','UTF-8','--release','8','-classpath',jar,'-d',temp,src/'MarketActivity.java')
     run(tools/'d8','--min-api','26','--lib',jar,'--output',temp,*Path(temp).rglob('*.class'))
     with zipfile.ZipFile(Path(temp)/'app.zip','a') as f:
         f.write(Path(temp)/'classes.dex','classes.dex',compress_type=zipfile.ZIP_DEFLATED)
