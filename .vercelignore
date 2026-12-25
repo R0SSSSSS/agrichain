@@ -1,0 +1,13 @@
+android/
+tests/
+tools/
+dist/
+.github/
+.env*
+.venv/
+__pycache__/
+*.db
+*.sqlite*
+*.keystore
+*.apk
+*.zip

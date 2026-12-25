@@ -10,9 +10,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install web dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Test Flask, PWA and database isolation
+        run: python -m unittest discover -s tests -v
+      - name: Check public scripts
+        run: |
+          node --check public/static/install.js
+          node --check public/sw.js
       - name: Install Android build tools
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -22,9 +33,24 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           python android/build.py
+      - name: Package and verify downloads
+        run: python tools/package.py
+      - name: Vercel source and installable website
+        uses: actions/upload-artifact@v6
+        with:
+          name: E-TABO-Vercel
+          path: dist/site/
+          include-hidden-files: true
+          if-no-files-found: error
       - name: Android test build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: E-TABO-Android
           path: dist/android/
+          if-no-files-found: error
+      - name: Complete build backup
+        uses: actions/upload-artifact@v6
+        with:
+          name: E-TABO-Complete
+          path: dist/backup/
           if-no-files-found: error
