@@ -1,281 +1,17 @@
 from flask import Flask, Response, jsonify, render_template, request, redirect, url_for, flash
-from config import Config
+from config import Config, SetupError, settings, local_test
 from models import Complaint, DeliveryProof, OrderDelivery, OrderMessage, OrderTimeline, ProductRating, ProductReview
 from models import db, User, Product, Order, Notification  # ✅ Added Notification
 from flask_login import LoginManager, login_user, login_required, logout_user, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
-from werkzeug.utils import secure_filename
-from sqlalchemy import func, inspect, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError, OperationalError, InterfaceError, ProgrammingError
 from recommendation import get_similar_product_details
-try:
-    from demand_prediction import (
-        build_product_feature_rows,
-        load_demand_artifact,
-        predict_demand_for_products,
-        train_demand_model
-    )
-except ImportError:
-    from demand_prediction import (
-        train_demand_model as _legacy_train_demand_model
-    )
-
-    def _fallback_float(value, default=0):
-        try:
-            return float(value or default)
-        except (TypeError, ValueError):
-            return default
-
-    def build_product_feature_rows(products, orders=None, include_label=False):
-        orders_by_product = {}
-        for order in orders or []:
-            orders_by_product.setdefault(order.product_id, []).append(order)
-
-        rows = []
-        for product in products:
-            product_orders = [
-                order for order in orders_by_product.get(product.id, [])
-                if (order.status or '').lower() not in {'cancelled', 'rejected'}
-            ]
-            approved_orders = [
-                order for order in product_orders
-                if (order.status or '').lower() == 'approved'
-            ]
-            order_count = len(product_orders)
-            units_sold = sum(_fallback_float(order.quantity) for order in approved_orders)
-            approved_revenue = sum(_fallback_float(order.total_price) for order in approved_orders)
-            row = {
-                'product_id': product.id,
-                'product_name': product.name or 'Unknown Product',
-                'location': product.farmer.location if product.farmer else 'Unknown Location',
-                'unit': getattr(product, 'unit', None) or 'unit',
-                'price': _fallback_float(product.price),
-                'quantity': _fallback_float(product.quantity),
-                'order_count': order_count,
-                'units_sold': units_sold,
-                'approved_revenue': approved_revenue,
-                'avg_order_value': approved_revenue / len(approved_orders) if approved_orders else 0
-            }
-            if include_label:
-                row['demand_label'] = 'High' if order_count >= 3 or units_sold >= 5 else 'Low'
-            rows.append(row)
-
-        return rows
-
-    def load_demand_artifact(model_path=None):
-        return None
-
-    def train_demand_model(products, orders):
-        model, name_encoder, location_encoder = _legacy_train_demand_model(products, orders)
-        return {
-            'legacy_model': model,
-            'name_encoder': name_encoder,
-            'location_encoder': location_encoder
-        }
-
-    def predict_demand_for_products(products, orders=None, artifact=None):
-        if not artifact or not artifact.get('legacy_model'):
-            return {product.id: 'Not enough data' for product in products}
-
-        import pandas as pd
-
-        predictions = {}
-        model = artifact['legacy_model']
-        name_encoder = artifact['name_encoder']
-        location_encoder = artifact['location_encoder']
-
-        for product in products:
-            name = product.name or ''
-            location = product.farmer.location if product.farmer else ''
-
-            if name not in name_encoder.classes_ or location not in location_encoder.classes_:
-                predictions[product.id] = 'Not enough similar data'
-                continue
-
-            input_data = pd.DataFrame([{
-                'price': product.price or 0,
-                'quantity': product.quantity or 0,
-                'name': name_encoder.transform([name])[0],
-                'location': location_encoder.transform([location])[0]
-            }])
-            prediction = model.predict(input_data)[0]
-            predictions[product.id] = 'High Demand' if prediction == 1 else 'Low Demand'
-
-        return predictions
-try:
-    from market_insights import build_market_rows, build_market_summary, build_price_insights
-except Exception:
-    from collections import defaultdict
-
-    def _market_float(value, default=0):
-        try:
-            return float(value or default)
-        except (TypeError, ValueError):
-            return default
-
-    def _market_product_key(product):
-        name = (product.name or '').strip().lower()
-        unit = (getattr(product, 'unit', None) or 'unit').strip().lower()
-        return f"{name or f'product-{product.id}'}::{unit}"
-
-    def _market_demand_trend(order_count, units_sold):
-        if order_count >= 5 or units_sold >= 5:
-            return 'High Demand'
-        if order_count > 0:
-            return 'Active Demand'
-        return 'Low Demand'
-
-    def _market_action(demand_trend, total_stock):
-        if demand_trend == 'High Demand' and total_stock <= 10:
-            return 'Increase supply'
-        if demand_trend == 'High Demand':
-            return 'Maintain supply'
-        if demand_trend == 'Active Demand':
-            return 'Monitor pricing'
-        if total_stock >= 20:
-            return 'Promote product'
-        return 'Collect more data'
-
-    def _market_reading(demand_trend, total_stock, listing_count):
-        if demand_trend == 'High Demand' and total_stock <= 10:
-            return 'Demand is strong but available stock is tight.'
-        if demand_trend == 'High Demand':
-            return 'Demand is strong and supply is still present.'
-        if demand_trend == 'Active Demand':
-            return 'Orders are starting to move. Keep monitoring price and stock.'
-        if listing_count <= 1:
-            return 'Market signal is still thin because there are few comparable listings.'
-        return 'More listings and orders are needed for a stronger market signal.'
-
-    def _market_next_step(demand_trend, total_stock):
-        if demand_trend == 'High Demand' and total_stock <= 10:
-            return 'Increase supply while buyers are active.'
-        if demand_trend == 'High Demand':
-            return 'Maintain supply and monitor new orders.'
-        if demand_trend == 'Active Demand':
-            return 'Watch the next few orders before changing price.'
-        if total_stock >= 20:
-            return 'Improve visibility or consider a competitive price.'
-        return 'Collect more product and transaction data.'
-
-    def build_market_rows(products, orders):
-        orders_by_product = defaultdict(list)
-        for order in orders:
-            orders_by_product[order.product_id].append(order)
-
-        groups = {}
-        for product in products:
-            key = _market_product_key(product)
-            group = groups.setdefault(key, {
-                'key': key,
-                'name': product.name or 'Unnamed Product',
-                'unit': product.unit or 'unit',
-                'prices': [],
-                'total_stock': 0,
-                'listing_count': 0,
-                'farmer_count': set(),
-                'order_count': 0,
-                'units_sold': 0,
-                'approved_revenue': 0
-            })
-            group['prices'].append(_market_float(product.price))
-            group['total_stock'] += _market_float(product.quantity)
-            group['listing_count'] += 1
-            if product.farmer:
-                group['farmer_count'].add(product.farmer_id)
-
-            for order in orders_by_product.get(product.id, []):
-                status = (order.status or '').lower()
-                if status in {'cancelled', 'rejected'}:
-                    continue
-                group['order_count'] += 1
-                if status == 'approved':
-                    group['units_sold'] += _market_float(order.quantity)
-                    group['approved_revenue'] += _market_float(order.total_price)
-
-        rows = []
-        for group in groups.values():
-            prices = group['prices']
-            avg_price = sum(prices) / len(prices) if prices else 0
-            demand_trend = _market_demand_trend(group['order_count'], group['units_sold'])
-            rows.append({
-                'key': group['key'],
-                'name': group['name'],
-                'unit': group['unit'],
-                'avg_price': avg_price,
-                'min_price': min(prices) if prices else 0,
-                'max_price': max(prices) if prices else 0,
-                'total_stock': group['total_stock'],
-                'listing_count': group['listing_count'],
-                'farmer_count': len(group['farmer_count']),
-                'order_count': group['order_count'],
-                'units_sold': group['units_sold'],
-                'approved_revenue': group['approved_revenue'],
-                'demand_trend': demand_trend,
-                'market_action': _market_action(demand_trend, group['total_stock']),
-                'ai_reading': _market_reading(demand_trend, group['total_stock'], group['listing_count']),
-                'next_step': _market_next_step(demand_trend, group['total_stock'])
-            })
-
-        return sorted(rows, key=lambda row: (-row['units_sold'], -row['order_count'], row['name'].lower()))
-
-    def build_market_summary(market_rows):
-        if not market_rows:
-            return {
-                'product_types': 0,
-                'total_stock': 0,
-                'total_orders': 0,
-                'total_units_sold': 0,
-                'average_market_price': 0,
-                'high_demand_count': 0
-            }
-        return {
-            'product_types': len(market_rows),
-            'total_stock': sum(row['total_stock'] for row in market_rows),
-            'total_orders': sum(row['order_count'] for row in market_rows),
-            'total_units_sold': sum(row['units_sold'] for row in market_rows),
-            'average_market_price': sum(row['avg_price'] for row in market_rows) / len(market_rows),
-            'high_demand_count': sum(1 for row in market_rows if row['demand_trend'] == 'High Demand')
-        }
-
-    def build_price_insights(products, market_rows):
-        rows_by_key = {row['key']: row for row in market_rows}
-        insights = {}
-        for product in products:
-            row = rows_by_key.get(_market_product_key(product))
-            current_price = _market_float(product.price)
-            if not row or row['listing_count'] < 2 or row['avg_price'] <= 0:
-                insights[product.id] = {
-                    'status': 'No comparison yet',
-                    'avg_price': row['avg_price'] if row else 0,
-                    'difference': 0,
-                    'suggestion': 'Collect more market data',
-                    'detail': 'Price guidance will improve after more similar listings appear.',
-                    'next_step': 'Keep product details updated so future comparisons are accurate.'
-                }
-                continue
-
-            avg_price = row['avg_price']
-            difference = ((current_price - avg_price) / avg_price) * 100
-            if current_price > avg_price * 1.15:
-                status = 'Above Market'
-                suggestion = 'Review price'
-            elif current_price < avg_price * 0.85:
-                status = 'Below Market'
-                suggestion = 'Possible price increase'
-            else:
-                status = 'Fair Price'
-                suggestion = 'Keep current price'
-
-            insights[product.id] = {
-                'status': status,
-                'avg_price': avg_price,
-                'difference': difference,
-                'suggestion': suggestion,
-                'detail': f'Your price is {abs(difference):.1f}% from the market average.',
-                'next_step': suggestion
-            }
-        return insights
+from insights import build_market_rows, build_market_summary, build_price_insights, build_product_feature_rows, demand_by_product
+import storage
+import icons
+from flask import abort, send_from_directory
+from PIL import Image
 from smart_insights import build_farmer_ai_advice, build_farmer_summary, build_product_insights
 from datetime import datetime
 from email.utils import parsedate_to_datetime
@@ -290,12 +26,46 @@ import os
 import time
 import xml.etree.ElementTree as ET
 
-app = Flask(__name__, static_folder='Static', static_url_path='/static')
+app = Flask(__name__, static_folder='public/static', static_url_path='/static')
 app.config.from_object(Config)
 
-from ai_routes import ai_bp
-from ai_service import load_models as _load_ai_models
-app.register_blueprint(ai_bp)
+@app.get('/icons/icon-<int:size>.png')
+def icon(size):
+    if size not in (192,512):
+        abort(404)
+    return Response(icons.png(size), mimetype='image/png', headers={'Cache-Control':'public, max-age=86400'})
+
+@app.get('/etabo-health')
+def etabo_health():
+    return Response('E-TABO/1', mimetype='text/plain')
+
+@app.get('/manifest.webmanifest')
+@app.get('/sw.js')
+@app.get('/offline.html')
+def install_assets():
+    return send_from_directory('public', request.path[1:])
+
+@app.after_request
+def response_policy(response):
+    if request.endpoint not in {'static','install_assets','icon'}:
+        response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+@app.get('/media/<path:name>')
+@login_required
+def photo(name):
+    if name.startswith('delivery_proofs/'):
+        proof = DeliveryProof.query.filter_by(image=name).first()
+        msg = OrderMessage.query.filter_by(image=name).first() if not proof else None
+        if not (proof or msg) or not can_access_order((proof or msg).order):
+            abort(404)
+    else:
+        product = Product.query.filter_by(image=name, is_deleted=False).first()
+        if not product or (not product_is_approved(product) and current_user.role != 'admin' and current_user.id != product.farmer_id):
+            abort(404)
+    return storage.download(name)
+
 
 DELIVERY_STATUSES = [
     'Address Confirmation',
@@ -308,7 +78,7 @@ PRODUCT_REVIEW_STATUSES = ['Pending', 'Approved', 'Rejected']
 COMPLAINT_STATUSES = ['Open', 'In Review', 'Resolved', 'Dismissed']
 NOTIFICATION_AUDIENCES = ['all', 'farmers', 'buyers']
 IMAGE_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_BYTES = 3 * 1024 * 1024
 LOW_STOCK_THRESHOLD = 5
 PENDING_ORDER_STATUS = 'Pending'
 APPROVED_ORDER_STATUS = 'Approved'
@@ -417,38 +187,70 @@ CROP_NEWS_CACHE = {
 }
 CROP_NEWS_CACHE_SECONDS = 600
 REGISTER_ALLOWED_ROLES = {'farmer', 'buyer'}
-DATABASE_READY = False
 
-db.init_app(app)
 
-login_manager = LoginManager(app)
+def configure_accounts():
+    # Public pages and health probes must not require a database or a signing key.
+    # Keep all account routes disabled until both have been configured.
+    try:
+        uri, engine_options = settings()
+        app.config.update(SQLALCHEMY_DATABASE_URI=uri, SQLALCHEMY_ENGINE_OPTIONS=engine_options)
+        db.init_app(app)
+    except SetupError as error:
+        app.logger.error("E-TABO account setup incomplete: %s. Redeploy after updating variables.", error)
+        return False
+    except (SQLAlchemyError, ImportError, ValueError, TypeError, OSError) as error:
+        app.logger.error("E-TABO database initialization failed (%s). Check the PostgreSQL driver and connection configuration.", type(error).__name__)
+        return False
+    if not local_test():
+        app.config['SECRET_KEY'] = os.environ['SECRET_KEY']
+    return True
+
+
+app.config['ACCOUNTS_CONFIGURED'] = configure_accounts()
+
+
+def service_unavailable():
+    return render_template("unavailable.html"), 503, {"Retry-After": "60"}
+
+
+@app.errorhandler(OperationalError)
+@app.errorhandler(InterfaceError)
+@app.errorhandler(ProgrammingError)
+def database_unavailable(error):
+    # Do not expose connection details, SQL parameters or customer data.
+    app.logger.error("E-TABO database request failed (%s). Check connectivity, credentials and schema.", type(error).__name__)
+    return service_unavailable()
+
+
+login_manager = LoginManager()
+login_manager.init_app(app, add_context_processor=False)
 login_manager.login_view = 'login'
+
+@app.context_processor
+def account_context():
+    # Pass the proxy without triggering a database lookup on public or error pages.
+    return {'current_user': current_user}
+
 
 @login_manager.user_loader
 def load_user(user_id):
     return User.query.get(int(user_id))
 
-def ensure_database_ready():
-    global DATABASE_READY
-    if DATABASE_READY:
-        return
-
-    db.create_all()
-    ensure_product_unit_schema()
-    ensure_product_reviews()
-    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
-    DATABASE_READY = True
-
 @app.before_request
 def prevent_disabled_account_access():
-    if request.endpoint == 'static':
+    if request.method == 'POST':
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            abort(403)
+        origin = request.headers.get('Origin')
+        if origin and origin not in {'https://' + request.host, 'http://' + request.host}:
+            abort(403)
+    if request.endpoint in {None, 'static', 'install_assets', 'icon', 'etabo_health'}:
         return
-
-    # AI inference routes are pure ML — no DB needed
-    if request.endpoint and request.endpoint.startswith('ai_bp.'):
+    if not app.config['ACCOUNTS_CONFIGURED']:
+        if request.endpoint != 'home':
+            return service_unavailable()
         return
-
-    ensure_database_ready()
 
     if (
         current_user.is_authenticated
@@ -515,29 +317,25 @@ def validate_image_upload(file, required=False):
 
     file_size = uploaded_file_size(file)
     if file_size and file_size > MAX_IMAGE_BYTES:
-        return "Image must be 5MB or smaller."
-
+        return "Image must be 3 MB or smaller."
+    if not storage.options():
+        return "Photo storage is not set up. Contact the market administrator."
+    try:
+        file.etabo_jpeg = storage.image_bytes(file)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return "Please choose a valid photo of up to 20 megapixels."
     return None
 
-def save_image_file(file, subfolder=''):
-    if not file or file.filename == '':
-        return None
-
-    upload_dir = os.path.join(app.config['UPLOAD_FOLDER'], subfolder)
-    os.makedirs(upload_dir, exist_ok=True)
-
-    base_filename = secure_filename(file.filename)
-    filename = f"{int(time.time())}_{base_filename}"
-    file.save(os.path.join(upload_dir, filename))
-    return f"{subfolder}/{filename}" if subfolder else filename
+save_image_file = storage.upload
 
 def parse_positive_float(value, default=0):
     try:
         number = float(value)
     except (TypeError, ValueError):
         return default
-    return number if number > 0 else default
+    return number if 0 < number < float('inf') else default
 
+@app.template_filter('qty')
 def format_quantity(value):
     try:
         number = float(value or 0)
@@ -558,39 +356,6 @@ def get_product_unit(form):
 
     allowed_units = {unit for unit, label in PRODUCT_UNITS if unit != 'custom'}
     return selected_unit if selected_unit in allowed_units else 'unit'
-
-def quote_table_name(name):
-    return f"`{name}`" if db.engine.dialect.name == 'mysql' else name
-
-def add_column_if_missing(connection, table_name, columns, column_name, definition):
-    if column_name not in columns:
-        connection.execute(text(f"ALTER TABLE {quote_table_name(table_name)} ADD COLUMN {column_name} {definition}"))
-
-def ensure_product_unit_schema():
-    inspector = inspect(db.engine)
-    table_names = set(inspector.get_table_names())
-
-    with db.engine.begin() as connection:
-        if 'user' in table_names:
-            user_columns = {column['name'] for column in inspector.get_columns('user')}
-            add_column_if_missing(connection, 'user', user_columns, 'disabled', 'BOOLEAN DEFAULT 0')
-
-        if 'product' in table_names:
-            product_columns = {column['name'] for column in inspector.get_columns('product')}
-            add_column_if_missing(connection, 'product', product_columns, 'unit', "VARCHAR(30) DEFAULT 'unit'")
-            add_column_if_missing(connection, 'product', product_columns, 'is_deleted', 'BOOLEAN DEFAULT 0')
-
-            if db.engine.dialect.name == 'mysql':
-                connection.execute(text("ALTER TABLE product MODIFY quantity FLOAT"))
-
-        if 'order' in table_names and db.engine.dialect.name == 'mysql':
-            connection.execute(text("ALTER TABLE `order` MODIFY quantity FLOAT"))
-
-        if 'order_message' in table_names:
-            order_message_columns = {column['name'] for column in inspector.get_columns('order_message')}
-            add_column_if_missing(connection, 'order_message', order_message_columns, 'image', "VARCHAR(200)")
-
-app.jinja_env.filters['qty'] = format_quantity
 
 def get_reserved_quantity(product_id, exclude_order_id=None):
     query = Order.query.filter(
@@ -698,8 +463,8 @@ def is_admin_master_login(username, password):
     admin_master_key = app.config.get('ADMIN_MASTER_KEY', '')
     return (
         bool(admin_master_key)
-        and hmac.compare_digest((username or '').strip().lower(), admin_username.lower())
-        and hmac.compare_digest(password or '', admin_master_key)
+        and hmac.compare_digest((username or '').strip().lower().encode(), admin_username.lower().encode())
+        and hmac.compare_digest((password or '').encode(), admin_master_key.encode())
     )
 
 def get_or_create_admin_user():
@@ -735,35 +500,10 @@ def get_or_create_admin_user():
 
     return user
 
-def ensure_product_reviews(products=None):
-    products = list(products if products is not None else Product.query.all())
-    product_ids = [product.id for product in products if product.id]
-
-    if not product_ids:
-        return []
-
-    existing_ids = {
-        review.product_id
-        for review in ProductReview.query.filter(ProductReview.product_id.in_(product_ids)).all()
-    }
-
-    new_reviews = []
-    for product in products:
-        if product.id not in existing_ids:
-            review = ProductReview(product_id=product.id, status='Pending')
-            db.session.add(review)
-            new_reviews.append(review)
-
-    if new_reviews:
-        db.session.commit()
-
-    return new_reviews
-
 def product_is_approved(product):
     return bool(product and not product.is_deleted and product.review and product.review.status == 'Approved')
 
 def get_approved_products():
-    ensure_product_reviews()
     return (
         Product.query
         .join(ProductReview)
@@ -786,7 +526,7 @@ def serialize_product_preview(product):
         'unit': unit,
         'location': product.farmer.location if product.farmer else 'Location not listed',
         'farmer': product.farmer.username if product.farmer else 'Unknown farmer',
-        'image': url_for('static', filename=f'uploads/{product.image}') if product.image else '',
+        'image': url_for('photo', name=product.image) if product.image else '',
         'url': get_product_preview_url(product)
     }
 
@@ -1000,7 +740,7 @@ def is_crop_news(title, summary):
 def fetch_feed_items(feed):
     request = Request(
         feed['url'],
-        headers={'User-Agent': 'AgriChain crop news reader/1.0'}
+        headers={'User-Agent': 'E-TABO crop news reader/1.0'}
     )
 
     with urlopen(request, timeout=6) as response:
@@ -1105,7 +845,9 @@ def get_live_crop_news(force_refresh=False):
 
 @app.route('/')
 def home():
-    return redirect('/login')
+    if app.config['ACCOUNTS_CONFIGURED'] and current_user.is_authenticated:
+        return redirect({'farmer':'/dashboard','admin':'/admin'}.get(current_user.role,'/marketplace'))
+    return render_template('welcome.html')
 
 @app.route('/notifications')
 @login_required
@@ -1272,7 +1014,6 @@ def search_products():
     if not query:
         return jsonify([])
 
-    ensure_product_reviews()
     products = (
         Product.query
         .join(ProductReview)
@@ -1450,7 +1191,6 @@ def market_insights():
         return redirect(url_for('marketplace'))
 
     farmer_products = Product.query.filter_by(farmer_id=current_user.id, is_deleted=False).all()
-    ensure_product_reviews(farmer_products)
     market_products = get_approved_products()
     market_rows = build_farmer_price_comparison_rows(
         farmer_products,
@@ -1489,23 +1229,13 @@ def dashboard():
         return redirect('/marketplace')
 
     products = Product.query.filter_by(farmer_id=current_user.id, is_deleted=False).all()
-    ensure_product_reviews(products)
     orders = Order.query.join(Product).filter(Product.farmer_id == current_user.id).all()
     earnings = sum((o.total_price or 0) for o in orders if o.status == 'Approved')
 
     all_products = Product.query.filter_by(is_deleted=False).all()
     all_orders = Order.query.filter(Order.status != 'Cancelled').all()
-    demand_artifact = load_demand_artifact(app.config.get('DEMAND_MODEL_PATH'))
-    if demand_artifact is None:
-        demand_artifact = train_demand_model(all_products, all_orders)
-
     market_rows = build_market_rows(get_approved_products(), [])
-    demand_predictions = predict_demand_for_products(
-        products,
-        all_orders,
-        demand_artifact
-    )
-
+    demand_predictions = demand_by_product(products, all_orders)
     product_insights = build_product_insights(products, orders, demand_predictions)
     smart_summary = build_farmer_summary(product_insights)
     price_insights = build_price_insights(products, market_rows)
@@ -1535,7 +1265,6 @@ def admin():
         return redirect(url_for('marketplace'))
 
     products = Product.query.order_by(Product.id.desc()).all()
-    ensure_product_reviews(products)
     orders = Order.query.all()
     complaints = Complaint.query.order_by(Complaint.created_at.desc()).all()
     users = User.query.order_by(User.username.asc()).all()
@@ -1571,8 +1300,10 @@ def admin_review_product(product_id):
         return redirect('/login')
 
     product = Product.query.get_or_404(product_id)
-    ensure_product_reviews([product])
     review = ProductReview.query.filter_by(product_id=product.id).first()
+    if not review:
+        review = ProductReview(product_id=product.id, status='Pending')
+        db.session.add(review)
 
     if product.is_deleted:
         flash("Deleted products cannot be reviewed.", "error")
@@ -1611,7 +1342,7 @@ def admin_download_report():
     products = Product.query.all()
     orders = Order.query.all()
     csv_data = make_report_csv(products, orders)
-    filename = f"agrichain-sales-demand-report-{datetime.now().strftime('%Y%m%d')}.csv"
+    filename = f"etabo-sales-demand-report-{datetime.now().strftime('%Y%m%d')}.csv"
 
     return Response(
         csv_data,
@@ -1628,7 +1359,7 @@ def admin_download_training_data():
     products = Product.query.filter_by(is_deleted=False).all()
     orders = Order.query.all()
     csv_data = make_training_csv(products, orders)
-    filename = f"agrichain-demand-training-data-{datetime.now().strftime('%Y%m%d')}.csv"
+    filename = f"etabo-demand-training-data-{datetime.now().strftime('%Y%m%d')}.csv"
 
     return Response(
         csv_data,
@@ -1713,14 +1444,14 @@ def admin_update_user_status(user_id):
         user.disabled = True
         db.session.add(Notification(
             user_id=user.id,
-            message="Your AgriChain account was suspended by admin. Please contact support."
+            message="Your E-TABO account was suspended by admin. Please contact support."
         ))
         flash(f"{user.username} was suspended.", "success")
     elif action == 'activate':
         user.disabled = False
         db.session.add(Notification(
             user_id=user.id,
-            message="Your AgriChain account was reactivated by admin."
+            message="Your E-TABO account was reactivated by admin."
         ))
         flash(f"{user.username} was reactivated.", "success")
     else:
@@ -1744,12 +1475,16 @@ def add_product():
             flash(image_error, "error")
             return redirect('/add_product')
 
-        filename = save_image_file(file) if file and file.filename != '' else None
 
         quantity = parse_positive_float(request.form.get('quantity'))
         price = parse_positive_float(request.form.get('price'))
         name = request.form.get('name', '').strip()
         description = request.form.get('description', '').strip()
+        if request.form.get('is_organic') == '1':
+            if not description.lower().startswith('organic · '):
+                description = 'Organic · ' + description
+        else:
+            description = description.removeprefix('Organic · ')
 
         if not name:
             flash("Product name is required.", "error")
@@ -1759,6 +1494,7 @@ def add_product():
             flash("Quantity and price must be greater than zero.", "error")
             return redirect('/add_product')
             
+        filename = save_image_file(file) if file and file.filename else None
         product = Product(
             farmer_id=current_user.id,
             name=name,
@@ -1797,7 +1533,6 @@ def edit_product(product_id):
         flash("You can only edit your active products.", "error")
         return redirect('/dashboard')
 
-    ensure_product_reviews([product])
 
     if request.method == 'POST':
         file = request.files.get('image')
@@ -1810,6 +1545,11 @@ def edit_product(product_id):
         price = parse_positive_float(request.form.get('price'))
         name = request.form.get('name', '').strip()
         description = request.form.get('description', '').strip()
+        if request.form.get('is_organic') == '1':
+            if not description.lower().startswith('organic · '):
+                description = 'Organic · ' + description
+        else:
+            description = description.removeprefix('Organic · ')
 
         if not name:
             flash("Product name is required.", "error")
@@ -1828,6 +1568,8 @@ def edit_product(product_id):
         if file and file.filename != '':
             product.image = save_image_file(file)
 
+        if not product.review:
+            product.review = ProductReview(status='Pending')
         product.review.status = 'Pending'
         product.review.admin_note = 'Product was edited by the seller and needs review again.'
         product.review.reviewed_by = None
@@ -1873,7 +1615,6 @@ def delete_product(product_id):
         return redirect('/dashboard')
 
     product.is_deleted = True
-    ensure_product_reviews([product])
     if product.review:
         product.review.status = 'Rejected'
         product.review.admin_note = 'Deleted by seller.'
@@ -1913,7 +1654,6 @@ def order(product_id):
         return redirect(url_for('admin') + '#products')
 
     product = Product.query.get_or_404(product_id)
-    ensure_product_reviews([product])
 
     if current_user.role != 'buyer':
         flash("Only buyers can place orders.", "error")
@@ -2376,7 +2116,4 @@ def approve_order(order_id):
     return redirect('/farmer_orders')
 
 if __name__ == '__main__':
-    with app.app_context():
-        ensure_database_ready()
-        _load_ai_models()   # Pre-load XGBoost models so AI is ready on first request
-    app.run(debug=True)
+    app.run()

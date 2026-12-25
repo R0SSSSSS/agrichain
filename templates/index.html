@@ -26,7 +26,7 @@
   {% set rating = rating_summary[p.id] if rating_summary is defined and p.id in rating_summary else none %}
   <div class="product-card">
     {% if p.image %}
-      <img class="product-img" src="/static/uploads/{{ p.image }}" alt="{{ p.name }}">
+      <img class="product-img" src="/media/{{ p.image }}" alt="{{ p.name }}">
     {% else %}
       <div class="product-img-placeholder">🌿</div>
     {% endif %}

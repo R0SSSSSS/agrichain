@@ -1,0 +1,188 @@
+name: E-TABO builds
+on:
+  push:
+    branches: [etabo-vercel-android]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web-size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Measure uncompressed Flask source and isolated Linux dependencies
+        run: |
+          set -eu
+          target="$RUNNER_TEMP/web-check"
+          mkdir -p "$target"
+          cp -r *.py templates public .python-version requirements.txt vercel.json "$target/"
+          cd "$target"
+          python -m pip install --disable-pip-version-check --target vendor -r requirements.txt
+          PYTHONPATH=vendor ETABO_LOCAL_TEST=1 python -S - <<'PY'
+          from pathlib import Path
+          from app import app
+          with app.test_client() as client:
+              assert client.get("/etabo-health").data == b"E-TABO/1"
+              assert client.get("/").status_code == 200
+              assert client.get("/manifest.webmanifest").status_code == 200
+          files = [p for p in Path('.').rglob('*') if p.is_file()]
+          size = sum(p.stat().st_size for p in files)
+          deps = sum(p.stat().st_size for p in files if p.parts[0] == 'vendor')
+          print(f"Dependencies {deps/1e6:.2f} MB. Total uncompressed source and packages {size/1e6:.2f} MB.")
+          if size > 400_000_000:
+              raise SystemExit("Over 400 MB. Reduce packages to leave space for Vercel runtime files.")
+          PY
+          du -sh vendor/* | sort -hr | head -12
+      - name: Test all roles using isolated SQLite
+        run: |
+          PYTHONPATH="$RUNNER_TEMP/web-check/vendor" python -S -m unittest discover -s tests -v
+
+      - name: Validate the Supabase SQL on disposable PostgreSQL
+        run: |
+          PYTHONPATH=".:$RUNNER_TEMP/web-check/vendor" python -S tests/check_postgres.py
+
+  preview-check:
+    if: github.event_name == 'push' && github.repository == 'R0SSSSSS/agrichain'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      statuses: read
+    steps:
+      - name: Wait for the Vercel build status
+        id: deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          for i in $(seq 1 20); do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status" --jq '[.statuses[] | select(.context == "Vercel")][0].state // empty')
+            case "$state" in
+              success) echo "ready=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              error|failure) echo "Vercel build failed"; exit 1 ;;
+            esac
+            sleep 5
+          done
+          echo "No Vercel build status available. Preview check skipped."
+      - name: Check the E-TABO branch URL without signing in
+        if: steps.deployment.outputs.ready == 'true'
+        env:
+          SITE: https://etabo-git-etabo-vercel-android-ross-c7f9.vercel.app
+        run: |
+          set -eu
+          echo "Checking $SITE"
+          code=$(curl --max-time 20 -sS -o home -w "%{http_code}" "$SITE/")
+          echo "Landing page HTTP $code"
+          case "$code" in
+            401|403|302|307) echo "Preview is access controlled. Check while signed in to Vercel."; exit 0 ;;
+            200) grep -q 'Local harvest' home ;;
+            404) echo "Branch alias unavailable. Check deployment URL in Vercel."; exit 0 ;;
+            *) exit 1 ;;
+          esac
+          if grep -q 'Sign-in and ordering are temporarily unavailable' home; then
+            echo "Account settings missing or invalid for this deployment."
+          else
+            echo "Account configuration accepted at startup."
+          fi
+          curl --max-time 20 -fsS "$SITE/etabo-health" | grep -qx 'E-TABO/1'
+          echo "Live landing page and application health verified."
+
+  build:
+    if: "!contains(github.event.head_commit.message, '[web-check]')"
+    needs: web-size
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install web dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Test Flask, PWA and database isolation
+        run: python -m unittest discover -s tests -v
+      - name: Check public scripts
+        run: |
+          node --check public/static/install.js
+          node --check public/sw.js
+      - name: Verify phone and desktop layouts and offline navigation
+        run: |
+          python -m pip install playwright==1.56.0
+          PYTHONPATH=. python tests/mobile.py
+      - name: Use the verified existing APK for a server-only change
+        if: contains(github.event.head_commit.message, '[web-only]')
+        run: |
+          (cd downloads && sha256sum --check SHA256SUMS.txt)
+          mkdir -p dist/android
+          cp downloads/E-TABO.apk android/INSTALL.txt dist/android/
+      - name: Install Android build tools
+        if: "!contains(github.event.head_commit.message, '[web-only]')"
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Compile, sign and check the APK
+        if: "!contains(github.event.head_commit.message, '[web-only]')"
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python android/build.py
+      - name: Package and verify downloads
+        run: python tools/package.py
+      - name: Vercel source and installable website
+        uses: actions/upload-artifact@v6
+        with:
+          name: E-TABO-Vercel
+          path: dist/site/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Android test build
+        uses: actions/upload-artifact@v6
+        with:
+          name: E-TABO-Android
+          path: dist/android/
+          if-no-files-found: error
+      - name: Complete build backup
+        uses: actions/upload-artifact@v6
+        with:
+          name: E-TABO-Complete
+          path: dist/backup/
+          if-no-files-found: error
+
+  save-downloads:
+    if: github.ref == 'refs/heads/etabo-vercel-android' && github.repository == 'R0SSSSSS/agrichain'
+    needs: build
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v6
+        with:
+          name: E-TABO-Complete
+          path: staging
+      - name: Keep tested copies on the build branch only
+        run: |
+          set -eu
+          mkdir -p downloads
+          cd staging
+          unzip -p E-TABO-Android.zip E-TABO.apk > E-TABO.apk
+          sha256sum --check SHA256SUMS.txt
+          zip -q ../downloads/E-TABO-Complete.zip E-TABO-Android.zip E-TABO-Vercel.zip README.md SHA256SUMS.txt
+          unzip -t ../downloads/E-TABO-Complete.zip
+          cp E-TABO-Android.zip E-TABO-Vercel.zip E-TABO.apk SHA256SUMS.txt ../downloads/
+          cd ..
+          sha256sum downloads/E-TABO-Complete.zip | sed 's@downloads/@@' >> downloads/SHA256SUMS.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f downloads/E-TABO-Complete.zip downloads/E-TABO-Vercel.zip downloads/E-TABO-Android.zip downloads/E-TABO.apk downloads/SHA256SUMS.txt
+          git commit -m 'Save verified web, Android and backup downloads [skip ci]'
+          git push origin HEAD:refs/heads/etabo-vercel-android

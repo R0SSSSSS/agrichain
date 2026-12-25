@@ -3,19 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign In — AgriChain</title>
+  <title>Sign In — E-TABO</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% include "install.html" %}
 </head>
 <body>
 <div class="auth-wrap">
   <div class="auth-card">
 
     <div class="auth-header">
-      <div class="auth-logo">🌾</div>
+      <a href="/" class="auth-logo" aria-label="Back to E-TABO"><img width="60" height="60" src="/static/mark.svg" alt="E-TABO"></a>
       <div class="auth-title">Welcome back</div>
-      <div class="auth-sub">Sign in to AgriChain Supply Network</div>
+      <div class="auth-sub">Sign in to E-TABO Local market</div>
     </div>
 
     <div class="auth-body">

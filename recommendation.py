@@ -1,5 +1,3 @@
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 
 
 def build_product_text(product):
@@ -80,7 +78,10 @@ def get_similar_product_details(products, target_product_id, top_n=5):
     if not products:
         return []
 
-    # Prepare text data
+    from collections import Counter
+    import math
+    import re
+    # Keep TF-IDF ranking without loading dense n x n matrices.
     product_texts = [build_product_text(product) for product in products]
     product_ids = [product.id for product in products]
 
@@ -88,26 +89,18 @@ def get_similar_product_details(products, target_product_id, top_n=5):
     if target_product_id not in product_ids:
         return []
 
-    # Convert text into TF-IDF vectors
-    vectorizer = TfidfVectorizer(stop_words='english')
-    tfidf_matrix = vectorizer.fit_transform(product_texts)
-
-    # Compute similarity
-    similarity_matrix = cosine_similarity(tfidf_matrix, tfidf_matrix)
-
-    # Find index of target product
+    docs = [Counter(re.findall(r'\b\w\w+\b', text.lower())) for text in product_texts]
+    df = Counter(t for d in docs for t in d)
+    def vector(doc):
+        weighted = {t: n * (1 + math.log((len(docs)+1)/(df[t]+1))) for t, n in doc.items()}
+        length = math.sqrt(sum(v*v for v in weighted.values())) or 1
+        return {t: v/length for t, v in weighted.items()}
     target_index = product_ids.index(target_product_id)
     target_product = products[target_index]
-
-    # Get similarity scores for target product
-    similarity_scores = list(enumerate(similarity_matrix[target_index]))
-
-    # Sort by similarity, highest first
-    similarity_scores = sorted(similarity_scores, key=lambda x: x[1], reverse=True)
-
-    # Skip the first one because it is the same product
-    similar_items = similarity_scores[1:top_n+1]
-
+    basis = vector(docs[target_index])
+    scores = [(i, sum(basis.get(t, 0) * v for t, v in vector(doc).items()))
+              for i, doc in enumerate(docs) if i != target_index]
+    similar_items = sorted(scores, key=lambda item: -item[1])[:top_n]
     recommendations = []
     for index, score in similar_items:
         product = products[index]

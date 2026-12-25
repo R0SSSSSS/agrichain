@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite*
+*.jks
+*.p12
+*.keystore
+*.apk
+*.zip
+.venv/
+.vercel/
+__pycache__/
+dist/
+instance/

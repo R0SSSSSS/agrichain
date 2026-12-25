@@ -1,0 +1,45 @@
+body:not(.market-home){--green-900:#0b392b;--green-800:#125339;--green-700:#116344;--green-600:#187650;--green-50:#eef7e8}
+.auth-logo img{display:block}.auth-logo{display:grid;place-items:center}.auth-card{overflow:hidden}
+@media(max-width:700px){input.form-control,textarea.form-control,select.form-control{font-size:16px}.topbar{padding-top:env(safe-area-inset-top)}}
+.market-home{--ink:#0b392b;--paper:#fffaec;--gold:#ffcd52;--edge:max(5vw,(100vw - 1340px)/2);margin:0;background:var(--paper);font:16px/1.5 system-ui,sans-serif;color:var(--ink)}
+.market-home *{box-sizing:border-box}
+.market-home :is(a,button){cursor:pointer;text-decoration:none;font:inherit;font-weight:650;color:inherit;background:none;padding:0;border:0}
+.market-home :focus-visible{outline:3px solid #df8b31;outline-offset:4px}
+.market-home :is(header,nav,.identity,nav button,.home-actions,.journey article){display:flex;align-items:center}
+.market-home header{justify-content:space-between;padding:calc(18px + env(safe-area-inset-top)) var(--edge) 18px}
+.market-home .identity{font-size:1.55rem;letter-spacing:-.055em;font-weight:850;gap:10px}
+.market-home nav{gap:26px;font-size:.96rem}.market-home nav button{gap:7px}
+.market-home button[hidden]{display:none}
+.market-home :is(.signin,dialog button){background:var(--ink);color:var(--paper);border-radius:45px;padding:.68em 1.28em}
+.market-home .signin span{padding-left:.4em}
+.orchard{background:var(--ink);position:relative;overflow:hidden;isolation:isolate;color:var(--paper);display:grid;align-items:center;min-height:clamp(540px,68vh,860px)}
+.orchard-art{position:absolute;inset:0;z-index:-2;background:url('/static/harvest.svg') 85% 55%/cover no-repeat}
+.orchard:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0b392b 4%,rgba(11,57,43,.94) 25%,rgba(11,57,43,.72) 43%,transparent 69%);z-index:-1}
+.orchard-copy{padding:clamp(58px,6vw,124px) var(--edge)}
+.orchard-copy .kicker{display:flex;align-items:center;gap:12px;font-size:.76rem;color:var(--gold);letter-spacing:.16em;text-transform:uppercase;font-weight:750}
+.orchard-copy .kicker:before{content:"";width:36px;height:2px;background:currentColor}
+.market-home h1{font:500 clamp(66px,6.7vw,115px)/1.01 Georgia,serif;margin:.34em 0 .24em;letter-spacing:-.055em}
+.market-home em{color:var(--gold)}
+.orchard-copy p{max-width:min(490px,44vw);font-size:clamp(17px,1.35vw,21px);line-height:1.55;margin:0 0 1.85em;color:#f8f7e7}
+.home-actions{gap:12px;flex-wrap:wrap}.home-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:54px;border:1.5px solid #fff9e9aa;padding:12px 24px;border-radius:48px;transition:transform .2s}
+.home-actions a:first-child{background:var(--gold);color:var(--ink);border-color:var(--gold);gap:18px}
+.home-actions a:hover{transform:translateY(-3px)}
+.home-actions span{font-size:1.4em;line-height:.8}
+.journey{display:grid;grid-template-columns:repeat(3,1fr);padding:44px var(--edge) calc(44px + env(safe-area-inset-bottom));gap:3vw}
+.journey article{gap:16px;align-items:flex-start!important}
+.journey b{background:#e4edcf;min-width:50px;height:50px;display:grid;place-items:center;border-radius:50%;font:italic 23px Georgia,serif}
+.market-home h2{font:600 1.62rem/1.2 Georgia,serif;letter-spacing:-.04em;margin:0}
+.journey p{margin:7px 0 0;color:#475d50;font-size:.96rem}
+.market-home dialog{width:min(420px,90vw);padding:30px;border-radius:24px;border:none;color:var(--ink);background:var(--paper)}
+.market-home dialog::backdrop{background:#032b20aa}.market-home dialog h2{margin-top:10px}
+@media(max-width:800px){
+ .market-home header{padding-bottom:12px;padding-top:calc(12px + env(safe-area-inset-top))}.market-home .identity{font-size:1.25rem;gap:6px}.identity img{width:36px;height:36px}
+ .market-home nav{gap:14px;font-size:.87rem}.market-home .signin{padding:.65em 1em}.signin span{display:none}
+ .orchard-art{background-position:84% 50%;height:360px;top:auto}
+ .orchard:before{background:linear-gradient(0deg,transparent 170px,#0b392b 355px)}
+ .orchard-copy{padding:46px var(--edge) 248px}.market-home h1{font-size:clamp(45px,11vw,72px)}
+ .orchard-copy p{max-width:430px;font-size:1rem}.home-actions{gap:8px}
+ .home-actions a{padding:10px 14px;font-size:.91rem;min-height:48px}.home-actions a:first-child{gap:8px}
+ .journey{grid-template-columns:1fr;gap:24px;padding-block:32px}
+}
+@media(max-width:375px){.market-home nav button svg{display:none}.home-actions a{font-size:.82rem;padding-inline:10px}.market-home nav{gap:10px}}

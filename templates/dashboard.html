@@ -101,7 +101,7 @@
 {% if farmer_ai_advice %}
 <div class="card ai-panel mb-6">
   <div class="card-hd">
-    <span class="card-hd-title">AI Decision Support</span>
+    <span class="card-hd-title">Farm insights</span>
     {% if farmer_ai_advice.risk_count %}
       <span class="badge b-amber">{{ farmer_ai_advice.risk_count }} priority item{{ 's' if farmer_ai_advice.risk_count != 1 }}</span>
     {% elif farmer_ai_advice.opportunity_count %}
@@ -160,12 +160,12 @@
 {% else %}
 <div class="card mb-6">
   <div class="card-hd">
-    <span class="card-hd-title">AI Decision Support</span>
+    <span class="card-hd-title">Farm insights</span>
     <span class="badge b-gray">Unavailable</span>
   </div>
   <div class="card-body text-muted text-sm" style="text-align:center;padding:28px 24px">
     <div style="font-size:32px;margin-bottom:8px">🧠</div>
-    AI insights could not be generated yet. Add more products and complete a few orders for the signal to activate.
+    Insights could not be generated yet. Add more products and complete a few orders for the signal to activate.
     <div class="mt-3">
       <a href="{{ url_for('market_insights') }}" class="btn btn-secondary btn-sm">View Market Data</a>
     </div>
@@ -199,7 +199,7 @@
           <th>Quantity</th>
           <th>Price</th>
           <th>Price Insight</th>
-          <th>AI Demand</th>
+          <th>Order demand</th>
           <th>Stock</th>
           <th>Sold</th>
           <th>Suggested Action</th>
@@ -219,7 +219,7 @@
           <td data-label="Product">
             <div class="flex items-center gap-3">
               {% if p.image %}
-                <img src="/static/uploads/{{ p.image }}" alt="{{ p.name }}"
+                <img src="/media/{{ p.image }}" alt="{{ p.name }}"
                      style="width:40px;height:40px;border-radius:8px;object-fit:cover;border:1px solid var(--border)">
               {% else %}
                 <div style="width:40px;height:40px;border-radius:8px;background:var(--green-50);display:flex;align-items:center;justify-content:center;font-size:18px;border:1px solid var(--border)">🌿</div>
@@ -270,7 +270,7 @@
               <div class="ai-inline-step mt-1">{{ price_info.next_step }}</div>
             </div>
           </td>
-          <td data-label="AI Demand">
+          <td data-label="Order demand">
             <div class="seller-cell-stack seller-insight-stack">
               {% set demand = demand_predictions.get(p.id, 'Not enough data') %}
               {% if demand == 'High Demand' %}

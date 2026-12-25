@@ -3,18 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Register — AgriChain</title>
+  <title>Register — E-TABO</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% include "install.html" %}
 </head>
 <body>
 <div class="auth-wrap">
   <div class="auth-card">
 
     <div class="auth-header">
-      <div class="auth-logo">🌱</div>
-      <div class="auth-title">Join AgriChain</div>
+      <a href="/" class="auth-logo" aria-label="Back to E-TABO"><img width="60" height="60" src="/static/mark.svg" alt="E-TABO"></a>
+      <div class="auth-title">Join E-TABO</div>
       <div class="auth-sub">Create your supply network account</div>
     </div>
 
@@ -46,14 +47,14 @@
           <label class="form-label">I am a…</label>
           <div class="radio-group">
             <label class="radio-card">
-              <input type="radio" name="role" value="farmer" required>
+              <input type="radio" name="role" value="farmer" required {{ 'checked' if request.args.get('role') == 'farmer' }}>
               <div>
                 <div class="radio-card-label">🌾 Farmer</div>
                 <div class="radio-card-sub">List products and receive orders</div>
               </div>
             </label>
             <label class="radio-card">
-              <input type="radio" name="role" value="buyer">
+              <input type="radio" name="role" value="buyer" {{ 'checked' if request.args.get('role') == 'buyer' }}>
               <div>
                 <div class="radio-card-label">🛒 Buyer</div>
                 <div class="radio-card-sub">Browse and purchase farm products</div>

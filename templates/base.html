@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#14532d">
-  <title>{% block title %}AgriChain{% endblock %}</title>
+  
+  <title>{% block title %}E-TABO{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   {% block head %}{% endblock %}
+  {% include "install.html" %}
 </head>
 <body>
 
@@ -21,10 +22,10 @@
   <nav class="sidebar" id="sidebar">
 
     <a href="/" class="sb-logo">
-      <div class="sb-logo-icon">🌾</div>
+      <img width="42" height="42" src="/static/mark.svg" alt="">
       <div>
-        <div class="sb-logo-name">AgriChain</div>
-        <div class="sb-logo-sub">Supply Network</div>
+        <div class="sb-logo-name">E-TABO</div>
+        <div class="sb-logo-sub">Local market</div>
       </div>
     </a>
 
@@ -112,10 +113,6 @@
             Complaints
           </a>
         {% endif %}
-        <div id="sb-ai-status" style="display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px;color:var(--muted);border-radius:var(--r-md)">
-          <span id="sb-ai-dot" style="width:8px;height:8px;border-radius:50%;background:#9ca3af;flex-shrink:0;transition:background .3s"></span>
-          <span id="sb-ai-label">AI checking…</span>
-        </div>
       </div>
 
       <div class="sb-footer">
@@ -161,9 +158,9 @@
 
       <a href="/" class="topbar-logo">
         <span class="topbar-logo-mark">🌾</span>
-        <span>AgriChain</span>
+        <span>E-TABO</span>
       </a>
-      <span class="topbar-page-title">{% block page_title %}AgriChain{% endblock %}</span>
+      <span class="topbar-page-title">{% block page_title %}E-TABO{% endblock %}</span>
 
       {% if current_user.is_authenticated %}
       <nav class="desktop-nav" aria-label="Primary navigation">
@@ -242,22 +239,16 @@
       <div class="footer-main">
         <div class="footer-brand">
           <div class="footer-logo">
-            <span class="footer-logo-mark">A</span>
-            <span>AgriChain</span>
+            <img width="35" height="35" src="/static/mark.svg" alt="">
+            <span>E-TABO</span>
           </div>
           <p>Connecting farmers, buyers, and admins through a smarter agricultural supply network.</p>
-          <div class="footer-social" aria-label="Social media links">
-            <a href="#" aria-label="AgriChain Facebook">f</a>
-            <a href="#" aria-label="AgriChain Instagram">ig</a>
-            <a href="#" aria-label="AgriChain X">x</a>
-            <a href="#" aria-label="AgriChain LinkedIn">in</a>
-          </div>
+          
         </div>
 
         <div class="footer-col">
           <div class="footer-heading">Contact Us</div>
-          <a href="mailto:support@agrichain.ph">support@agrichain.ph</a>
-          <a href="tel:+639000000000">+63 900 000 0000</a>
+          <a href="{{ url_for('complaints') }}">Contact the market team</a>
           <span>Farmer and buyer support, Philippines</span>
         </div>
 
@@ -282,7 +273,7 @@
       </div>
 
       <div class="footer-bottom">
-        <span>&copy; 2026 AgriChain. All rights reserved.</span>
+        <span>&copy; 2026 E-TABO. All rights reserved.</span>
         <span>Built for transparent farm trade and local supply coordination.</span>
       </div>
     </footer>
@@ -473,26 +464,6 @@
     });
   }
 
-  /* ── AI sidebar health dot ───────────────────────────────────────────── */
-  const sbDot   = document.getElementById('sb-ai-dot');
-  const sbLabel = document.getElementById('sb-ai-label');
-  if (sbDot && sbLabel) {
-    fetch('/api/v1/ai/status')
-      .then(r => r.json())
-      .then(data => {
-        if (data.ai_ready) {
-          sbDot.style.background = '#22c55e';
-          sbLabel.textContent    = 'AI Online';
-        } else {
-          sbDot.style.background = '#ef4444';
-          sbLabel.textContent    = 'AI Offline';
-        }
-      })
-      .catch(() => {
-        sbDot.style.background = '#f59e0b';
-        sbLabel.textContent    = 'AI Unavailable';
-      });
-  }
 </script>
 
 {% block scripts %}{% endblock %}

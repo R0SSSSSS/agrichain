@@ -38,7 +38,7 @@
           <td data-label="Product">
             <div class="flex items-center gap-3">
               {% if o.product.image %}
-                <img src="/static/uploads/{{ o.product.image }}" alt="{{ o.product.name }}"
+                <img src="/media/{{ o.product.image }}" alt="{{ o.product.name }}"
                      style="width:36px;height:36px;border-radius:6px;object-fit:cover;border:1px solid var(--border)">
               {% else %}
                 <div style="width:36px;height:36px;border-radius:6px;background:var(--green-50);display:flex;align-items:center;justify-content:center;font-size:16px;border:1px solid var(--border)">🌿</div>

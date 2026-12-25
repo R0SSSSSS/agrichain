@@ -36,7 +36,7 @@
       <div class="card-body">
         <div class="flex items-center gap-4">
           {% if order.product.image %}
-            <img src="/static/uploads/{{ order.product.image }}" alt="{{ order.product.name }}"
+            <img src="/media/{{ order.product.image }}" alt="{{ order.product.name }}"
                  style="width:72px;height:72px;border-radius:var(--r-md);object-fit:cover;border:1px solid var(--border)">
           {% else %}
             <div style="width:72px;height:72px;border-radius:var(--r-md);background:var(--green-50);display:flex;align-items:center;justify-content:center;border:1px solid var(--border)">Item</div>
@@ -194,8 +194,8 @@
         {% if order.delivery_proof %}
           <div class="divider"></div>
           <div class="section-lbl">Proof of Delivery</div>
-          <a href="/static/uploads/{{ order.delivery_proof.image }}" target="_blank" rel="noopener">
-            <img src="/static/uploads/{{ order.delivery_proof.image }}" alt="Proof of delivery for order #{{ order.id }}" class="delivery-proof-full">
+          <a href="/media/{{ order.delivery_proof.image }}" target="_blank" rel="noopener">
+            <img src="/media/{{ order.delivery_proof.image }}" alt="Proof of delivery for order #{{ order.id }}" class="delivery-proof-full">
           </a>
           {% if order.delivery_proof.note %}
             <div class="text-muted text-sm mt-2">{{ order.delivery_proof.note }}</div>
@@ -323,8 +323,8 @@
                 </div>
                 <div class="text-sm mt-2">{{ msg.message }}</div>
                 {% if msg.image %}
-                  <a href="/static/uploads/{{ msg.image }}" target="_blank" rel="noopener" class="message-attachment">
-                    <img src="/static/uploads/{{ msg.image }}" alt="Tracking photo for order #{{ order.id }}">
+                  <a href="/media/{{ msg.image }}" target="_blank" rel="noopener" class="message-attachment">
+                    <img src="/media/{{ msg.image }}" alt="Tracking photo for order #{{ order.id }}">
                   </a>
                 {% endif %}
               </div>
