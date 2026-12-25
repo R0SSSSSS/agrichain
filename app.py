@@ -1,11 +1,11 @@
 from flask import Flask, Response, jsonify, render_template, request, redirect, url_for, flash
-from config import Config
+from config import Config, SetupError, settings, local_test
 from models import Complaint, DeliveryProof, OrderDelivery, OrderMessage, OrderTimeline, ProductRating, ProductReview
 from models import db, User, Product, Order, Notification  # ✅ Added Notification
 from flask_login import LoginManager, login_user, login_required, logout_user, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError, OperationalError, InterfaceError, ProgrammingError
 from recommendation import get_similar_product_details
 from insights import build_market_rows, build_market_summary, build_price_insights, build_product_feature_rows, demand_by_product
 import storage
@@ -189,10 +189,49 @@ CROP_NEWS_CACHE_SECONDS = 600
 REGISTER_ALLOWED_ROLES = {'farmer', 'buyer'}
 
 
-db.init_app(app)
+def configure_accounts():
+    # Public pages and health probes must not require a database or a signing key.
+    # Keep all account routes disabled until both have been configured.
+    try:
+        uri, engine_options = settings()
+        app.config.update(SQLALCHEMY_DATABASE_URI=uri, SQLALCHEMY_ENGINE_OPTIONS=engine_options)
+        db.init_app(app)
+    except SetupError as error:
+        app.logger.error("E-TABO account setup incomplete: %s. Redeploy after updating variables.", error)
+        return False
+    except (SQLAlchemyError, ImportError, ValueError, TypeError, OSError) as error:
+        app.logger.error("E-TABO database initialization failed (%s). Check the PostgreSQL driver and connection configuration.", type(error).__name__)
+        return False
+    if not local_test():
+        app.config['SECRET_KEY'] = os.environ['SECRET_KEY']
+    return True
 
-login_manager = LoginManager(app)
+
+app.config['ACCOUNTS_CONFIGURED'] = configure_accounts()
+
+
+def service_unavailable():
+    return render_template("unavailable.html"), 503, {"Retry-After": "60"}
+
+
+@app.errorhandler(OperationalError)
+@app.errorhandler(InterfaceError)
+@app.errorhandler(ProgrammingError)
+def database_unavailable(error):
+    # Do not expose connection details, SQL parameters or customer data.
+    app.logger.error("E-TABO database request failed (%s). Check connectivity, credentials and schema.", type(error).__name__)
+    return service_unavailable()
+
+
+login_manager = LoginManager()
+login_manager.init_app(app, add_context_processor=False)
 login_manager.login_view = 'login'
+
+@app.context_processor
+def account_context():
+    # Pass the proxy without triggering a database lookup on public or error pages.
+    return {'current_user': current_user}
+
 
 @login_manager.user_loader
 def load_user(user_id):
@@ -206,7 +245,11 @@ def prevent_disabled_account_access():
         origin = request.headers.get('Origin')
         if origin and origin not in {'https://' + request.host, 'http://' + request.host}:
             abort(403)
-    if request.endpoint in {'static','install_assets','icon','etabo_health','ai_status'}:
+    if request.endpoint in {None, 'static', 'install_assets', 'icon', 'etabo_health'}:
+        return
+    if not app.config['ACCOUNTS_CONFIGURED']:
+        if request.endpoint != 'home':
+            return service_unavailable()
         return
 
     if (
@@ -802,7 +845,7 @@ def get_live_crop_news(force_refresh=False):
 
 @app.route('/')
 def home():
-    if current_user.is_authenticated:
+    if app.config['ACCOUNTS_CONFIGURED'] and current_user.is_authenticated:
         return redirect({'farmer':'/dashboard','admin':'/admin'}.get(current_user.role,'/marketplace'))
     return render_template('welcome.html')
 

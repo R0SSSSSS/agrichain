@@ -7,17 +7,22 @@
 </head>
 <body class="market-home">
 <header><a href="/" class="identity"><img src="/static/mark.svg" width="46" height="46" alt="">E-TABO</a>
-<nav><button type="button" data-install hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6"/></svg>Install app</button><a class="signin" href="/login">Sign in <span aria-hidden="true">↗</span></a></nav>
+<nav><button type="button" data-install hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6"/></svg>Install app</button>{% if config.ACCOUNTS_CONFIGURED %}<a class="signin" href="/login">Sign in <span aria-hidden="true">↗</span></a>{% endif %}</nav>
 </header>
 <main>
 <section class="orchard"><div class="orchard-art" aria-hidden="true"></div>
 <div class="orchard-copy"><div class="kicker">Philippine farmers’ market</div>
 <h1>Local harvest.<br><em>Closer to home.</em></h1>
 <p>Meet the farmers behind your food. Choose fresh produce and follow your order all the way to your door.</p>
+{% if config.ACCOUNTS_CONFIGURED %}
 <div class="home-actions"><a href="/register?role=buyer">Shop produce <span aria-hidden="true">→</span></a><a href="/register?role=farmer">Sell your harvest</a></div>
+{% else %}
+<div class="home-actions"><a href="#journey">How it works <span aria-hidden="true">↓</span></a></div>
+<div role="status" style="margin-top:1rem;font-size:.95rem">Sign-in and ordering are temporarily unavailable.</div>
+{% endif %}
 </div>
 </section>
-<section class="journey" aria-label="How E-TABO works">
+<section id="journey" class="journey" aria-label="How E-TABO works">
 <article><b>01</b><div><h2>Find a grower</h2><p>Compare locations, prices and available stock.</p></div></article>
 <article><b>02</b><div><h2>Order directly</h2><p>Choose a quantity and confirm your delivery address.</p></div></article>
 <article><b>03</b><div><h2>Follow your order</h2><p>Get updates from the farmer and pay on delivery.</p></div></article>

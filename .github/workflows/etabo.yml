@@ -43,6 +43,45 @@ jobs:
         run: |
           PYTHONPATH="$RUNNER_TEMP/web-check/vendor" python -S -m unittest discover -s tests -v
 
+  preview-check:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      deployments: read
+    steps:
+      - name: Check the public response of this commit's Vercel deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          for i in $(seq 1 12); do
+            dep=$(gh api "repos/$GITHUB_REPOSITORY/deployments?sha=$GITHUB_SHA" --jq '.[0].id // empty')
+            if [ -n "$dep" ]; then
+              url=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$dep/statuses" --jq '[.[] | select(.state == "success")][0].environment_url // empty')
+              if [[ "$url" =~ ^https://etabo-[a-zA-Z0-9-]+\.vercel\.app/?$ ]]; then
+                echo "Checking $url"
+                root=$(curl --max-time 20 -sS -o home -w "%{http_code}" "${url%/}/")
+                echo "Landing page HTTP $root"
+                case "$root" in
+                  401|403|302|307) echo "Preview is access controlled. Check while signed in to Vercel."; exit 0 ;;
+                  200) grep -q 'Local harvest' home ;;
+                  *) exit 1 ;;
+                esac
+                if grep -q 'Sign-in and ordering are temporarily unavailable' home; then
+                  echo "Account settings missing or invalid for this deployment."
+                else
+                  echo "Account configuration accepted at startup."
+                fi
+                curl --max-time 20 -fsS "${url%/}/etabo-health" | grep -qx 'E-TABO/1'
+                echo "Live landing page and application health verified."
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "No public deployment URL was supplied for this commit. Live check skipped."
+
   build:
     if: "!contains(github.event.head_commit.message, '[web-check]')"
     needs: web-size
@@ -67,11 +106,19 @@ jobs:
         run: |
           python -m pip install playwright==1.56.0
           PYTHONPATH=. python tests/mobile.py
+      - name: Use the verified existing APK for a server-only change
+        if: contains(github.event.head_commit.message, '[web-only]')
+        run: |
+          (cd downloads && sha256sum --check SHA256SUMS.txt)
+          mkdir -p dist/android
+          cp downloads/E-TABO.apk android/INSTALL.txt dist/android/
       - name: Install Android build tools
+        if: "!contains(github.event.head_commit.message, '[web-only]')"
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Compile, sign and check the APK
+        if: "!contains(github.event.head_commit.message, '[web-only]')"
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"

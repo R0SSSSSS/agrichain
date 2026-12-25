@@ -12,7 +12,7 @@ The web package is a Flask application. The Android client opens that same deplo
 | Variable | Value |
 | --- | --- |
 | SECRET_KEY | A fresh random secret of at least 32 characters. Generate one locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
-| SUPABASE_DATABASE_URL | Existing PostgreSQL connection string from Supabase Connect. Use the transaction pooler URI, normally port 6543. Percent-encode special characters in the password. DATABASE_URL is also accepted. |
+| SUPABASE_DATABASE_URL | Existing PostgreSQL connection string from Supabase Connect. Use the transaction pooler URI, normally port 6543. Percent-encode special characters in the password. DATABASE_URL and POSTGRES_URL are also accepted, in that order. |
 | ADMIN_USERNAME | Existing administrator username. Defaults to admin. |
 | ADMIN_MASTER_KEY | A unique, long random password for administrator login. Leave blank to disable admin login. |
 | SUPABASE_URL | Project HTTPS URL for photo storage. |
@@ -22,6 +22,12 @@ The web package is a Flask application. The Android client opens that same deplo
 Use an existing database matching models.py. No SQL migration, table creation or automatic data import runs during deployment. A blank database needs a separate schema setup. The app writes data during normal use, including initial administrator sign-in, listing creation, orders and approvals. Test on a separate database before connecting production.
 
 Product photos are optional. A delivery photo is required to mark an order Delivered and issue a receipt. Before processing orders, configure a private Supabase Storage bucket and the three storage settings. The server validates and converts new uploads to JPEG. Upload limit is 3 MB per image. Copy existing product image files into the root of that bucket under their stored names, and existing delivery photos into delivery_proofs/ under their stored names. The package excludes user uploads and database contents. Only authorized order participants and administrators can view proof images.
+
+### If the landing page says sign-in is unavailable
+
+Open Vercel → Project Settings → Environment Variables. Set SECRET_KEY to at least 32 random characters and SUPABASE_DATABASE_URL to the database connection string, not the Supabase HTTPS project URL. Enable each variable for the deployment environment that you are testing. A preview branch uses Preview variables. Redeploy the branch after making changes. Never paste actual values in the repository, build logs or chat.
+
+The public home page and install assets remain available without credentials. Account routes return HTTP 503 until configured. No temporary accounts or fallback database are created. The /etabo-health route indicates whether the web process responds. It does not verify database connectivity. If login still fails, check Vercel runtime logs for the E-TABO setup or connection message and verify the database user, host and schema.
 
 ## 2. Install
 
