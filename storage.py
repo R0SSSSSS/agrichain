@@ -11,11 +11,14 @@ from flask import Response, abort
 
 def options():
     host = os.getenv('SUPABASE_URL', '').rstrip('/')
-    key = os.getenv('SUPABASE_SERVICE_ROLE_KEY', '')
+    key = (os.getenv('SUPABASE_SECRET_KEY') or os.getenv('SUPABASE_SERVICE_ROLE_KEY', '')).strip()
     bucket = os.getenv('SUPABASE_STORAGE_BUCKET') or 'etabo-images'
     if not key or not re.fullmatch(r'https://[a-z0-9.-]+', host) or not re.fullmatch(r'[A-Za-z0-9_-]+', bucket):
         return None
-    return f'{host}/storage/v1/object/{bucket}/', {'apikey': key, 'Authorization': f'Bearer {key}'}
+    headers = {'apikey': key}
+    if not key.startswith('sb_secret_'):
+        headers['Authorization'] = f'Bearer {key}'
+    return f'{host}/storage/v1/object/{bucket}/', headers
 
 
 def image_bytes(file):

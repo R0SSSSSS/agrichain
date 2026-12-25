@@ -16,7 +16,7 @@ backup.mkdir(parents=True, exist_ok=True)
 allow=['.env.example','.python-version','.vercelignore','.gitignore','app.py','config.py','icons.py',
        'insights.py','models.py','recommendation.py','smart_insights.py','storage.py',
        'requirements.txt','vercel.json','README.md']
-files=[Path(name) for name in allow]
+files=[Path(name) for name in allow] + [Path('supabase/setup.sql'), Path('supabase/README.md')]
 files.extend(sorted(Path('templates').glob('*.html')))
 files.extend(sorted(p for p in Path('public').rglob('*') if p.suffix in {'.css','.js','.svg','.webmanifest','.html','.png'}))
 for source in files:
@@ -24,7 +24,7 @@ for source in files:
     target=site/source
     target.parent.mkdir(parents=True, exist_ok=True)
     copyfile(source,target)
-for name in ['SECRET_KEY','ADMIN_MASTER_KEY','SUPABASE_DATABASE_URL','SUPABASE_SERVICE_ROLE_KEY']:
+for name in ['SECRET_KEY','ADMIN_MASTER_KEY','SUPABASE_DATABASE_URL','SUPABASE_SECRET_KEY','SUPABASE_SERVICE_ROLE_KEY']:
     assert name+'=\n' in (site/'.env.example').read_text()
 assert json.loads((site/'vercel.json').read_text())['framework']=='flask'
 assert not (site/'.env').exists()

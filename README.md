@@ -2,6 +2,8 @@
 
 The web package is a Flask application. The Android client opens that same deployment using a WebView. Use the web package first. GitHub Actions creates a Vercel ZIP, an Android ZIP and a combined backup. The backup contains both ZIPs, checksums and these instructions.
 
+For a fresh Supabase project, start with the [database and storage setup guide](supabase/README.md) and [one-time SQL initializer](supabase/setup.sql).
+
 ## 1. Set up the web app
 
 1. Extract E-TABO-Vercel.zip. The project root must contain app.py, requirements.txt and vercel.json. If using GitHub, import this folder into a new repository without any secrets. You can also use the etabo-vercel-android branch as the source of a new Vercel project.
@@ -16,7 +18,7 @@ The web package is a Flask application. The Android client opens that same deplo
 | ADMIN_USERNAME | Existing administrator username. Defaults to admin. |
 | ADMIN_MASTER_KEY | A unique, long random password for administrator login. Leave blank to disable admin login. |
 | SUPABASE_URL | Project HTTPS URL for photo storage. |
-| SUPABASE_SERVICE_ROLE_KEY | Server-only legacy service_role key for the private storage bucket. Keep out of the browser, the APK and Git. |
+| SUPABASE_SECRET_KEY | Server-only secret key for the private bucket. Alternatively use a legacy service_role JWT in SUPABASE_SERVICE_ROLE_KEY. |
 | SUPABASE_STORAGE_BUCKET | Name of your private bucket, defaults to etabo-images. |
 
 Use an existing database matching models.py. No SQL migration, table creation or automatic data import runs during deployment. A blank database needs a separate schema setup. The app writes data during normal use, including initial administrator sign-in, listing creation, orders and approvals. Test on a separate database before connecting production.

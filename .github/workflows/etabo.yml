@@ -43,6 +43,10 @@ jobs:
         run: |
           PYTHONPATH="$RUNNER_TEMP/web-check/vendor" python -S -m unittest discover -s tests -v
 
+      - name: Validate the Supabase SQL on disposable PostgreSQL
+        run: |
+          PYTHONPATH=".:$RUNNER_TEMP/web-check/vendor" python -S tests/check_postgres.py
+
   preview-check:
     if: github.event_name == 'push' && github.repository == 'R0SSSSSS/agrichain'
     runs-on: ubuntu-24.04
